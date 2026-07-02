@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ふわふわ音符あつめゲーム</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: "Yu Gothic", "Hiragino Maru Gothic ProN", sans-serif;
+    background: linear-gradient(160deg, #ffe6f7, #d7f8ff, #fff6bd);
+    touch-action: none;
+  }
+
+  #game {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  #playArea {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    z-index: 3;
+  }
+
+  .screen {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 20;
+    padding: 24px;
+    text-align: center;
+  }
+
+  .screen.active {
+    display: flex;
+  }
+
+  .panel {
+    width: min(92vw, 520px);
+    padding: 34px 24px;
+    border-radius: 32px;
+    background: rgba(255, 255, 255, 0.82);
+    border: 3px solid rgba(255, 255, 255, 0.95);
+    box-shadow: 0 18px 45px rgba(115, 76, 180, 0.25);
+    backdrop-filter: blur(10px);
+  }
+
+  h1 {
+    font-size: clamp(32px, 8vw, 54px);
+    line-height: 1.15;
+    color: #7742ff;
+    text-shadow: 3px 3px 0 #ffe45e;
+    margin-bottom: 18px;
+  }
+
+  h2 {
+    font-size: clamp(30px, 7vw, 46px);
+    color: #ff4fa3;
+    text-shadow: 2px 2px 0 #fff176;
+    margin-bottom: 18px;
+  }
+
+  .description {
+    color: #5c4d8a;
+    font-size: 16px;
+    line-height: 1.8;
+    font-weight: bold;
+    margin-bottom: 24px;
+  }
+
+  button {
+    border: none;
+    cursor: pointer;
+    padding: 14px 34px;
+    border-radius: 999px;
+    font-size: 18px;
+    font-weight: bold;
+    color: #fff;
+    background: linear-gradient(135deg, #ff65bd, #8d63ff, #39caff);
+    box-shadow: 0 8px 0 #6546c8, 0 14px 24px rgba(90, 69, 175, 0.32);
+  }
+
+  button:active {
+    transform: translateY(6px);
+    box-shadow: 0 2px 0 #6546c8, 0 7px 14px rgba(90, 69, 175, 0.28);
+  }
+
+  #hud {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    z-index: 15;
+    display: none;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+  }
+
+  #hud.active {
+    display: flex;
+  }
+
+  .hud-box {
+    min-width: 110px;
+    padding: 10px 14px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.8);
+    border: 2px solid rgba(255, 255, 255, 0.95);
+    color: #6036c8;
+    font-weight: bold;
+    box-shadow: 0 8px 20px rgba(98, 70, 180, 0.18);
+    text-align: center;
+  }
+
+  #player {
+    position: absolute;
+    width: 72px;
+    height: 72px;
+    left: 50%;
+    bottom: 26px;
+    transform: translateX(-50%);
+    border-radius: 50%;
+    z-index: 10;
+    background:
+      radial-gradient(circle at 35% 28%, #fff 0 8%, transparent 9%),
+      radial-gradient(circle at 65% 28%, #fff 0 8%, transparent 9%),
+      radial-gradient(circle at 36% 32%, #4c348e 0 4%, transparent 5%),
+      radial-gradient(circle at 64% 32%, #4c348e 0 4%, transparent 5%),
+      radial-gradient(circle at 50% 58%, #fff 0 7%, transparent 8%),
+      linear-gradient(145deg, #ff8fd6, #7bd7ff);
+    box-shadow:
+      0 10px 25px rgba(109, 68, 175, 0.35),
+      inset -8px -8px 16px rgba(116, 56, 171, 0.22),
+      inset 8px 8px 18px rgba(255, 255, 255, 0.55);
+  }
+
+  #player::before,
+  #player::after {
+    content: "";
+    position: absolute;
+    width: 22px;
+    height: 28px;
+    top: 18px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.55);
+  }
+
+  #player::before {
+    left: -10px;
+    transform: rotate(-25deg);
+  }
+
+  #player::after {
+    right: -10px;
+    transform: rotate(25deg);
+  }
+
+  .item {
+    position: absolute;
+    width: 52px;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    will-change: left, top;
+    z-index: 8;
+  }
+
+  .note-visual {
+    font-size: 46px;
+    color: #ff2fa8;
+    text-shadow:
+      0 0 8px #fff,
+      0 0 18px #ffd7f1,
+      2px 3px 0 #7de8ff;
+    animation: wobble 1.3s ease-in-out infinite alternate;
+  }
+
+  .spike-visual {
+    width: 48px;
+    height: 48px;
+    background: #111;
+    clip-path: polygon(
+      50% 0%,
+      62% 25%,
+      90% 10%,
+      75% 38%,
+      100% 50%,
+      75% 62%,
+      90% 90%,
+      62% 75%,
+      50% 100%,
+      38% 75%,
+      10% 90%,
+      25% 62%,
+      0% 50%,
+      25% 38%,
+      10% 10%,
+      38% 25%
+    );
+    box-shadow: 0 0 16px rgba(0, 0, 0, 0.5);
+    animation: spin 1.4s linear infinite;
+  }
+
+  .bg-circle,
+  .bg-star {
+    position: absolute;
+    pointer-events: none;
+    opacity: 0.45;
+    animation: floatBg linear infinite;
+    z-index: 1;
+  }
+
+  .bg-circle {
+    border-radius: 50%;
+    background: radial-gradient(circle, #fff, #ff9ee8);
+  }
+
+  .bg-star {
+    color: #fff06a;
+    text-shadow: 0 0 12px rgba(255, 255, 255, 0.9);
+  }
+
+  .pop {
+    position: absolute;
+    z-index: 15;
+    font-size: 22px;
+    font-weight: bold;
+    pointer-events: none;
+    animation: popUp 0.65s ease-out forwards;
+  }
+
+  .plus {
+    color: #ff3fa5;
+    text-shadow: 0 0 8px #fff;
+  }
+
+  .minus {
+    color: #202034;
+    text-shadow: 0 0 8px #fff;
+  }
+
+  .rainbow-line {
+    width: 80%;
+    height: 8px;
+    margin: 0 auto 22px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #ff69c9, #ffe15d, #5ee7ff, #a576ff);
+  }
+
+  #finalScore {
+    margin: 18px 0 24px;
+    font-size: 34px;
+    color: #6636d9;
+    font-weight: bold;
+  }
+
+  @keyframes floatBg {
+    from {
+      transform: translateY(110vh) rotate(0deg);
+    }
+    to {
+      transform: translateY(-20vh) rotate(360deg);
+    }
+  }
+
+  @keyframes wobble {
+    from {
+      transform: rotate(-10deg) scale(0.95);
+    }
+    to {
+      transform: rotate(12deg) scale(1.08);
+    }
+  }
+
+  @keyframes spin {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes popUp {
+    from {
+      transform: translateY(0) scale(0.8);
+      opacity: 1;
+    }
+    to {
+      transform: translateY(-38px) scale(1.2);
+      opacity: 0;
+    }
+  }
+
+  @media (max-width: 600px) {
+    #player {
+      width: 62px;
+      height: 62px;
+      bottom: 22px;
+    }
+
+    .item {
+      width: 46px;
+      height: 46px;
+    }
+
+    .note-visual {
+      font-size: 40px;
+    }
+
+    .spike-visual {
+      width: 42px;
+      height: 42px;
+    }
+
+    .hud-box {
+      min-width: 94px;
+      font-size: 14px;
+      padding: 9px 10px;
+    }
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="playArea"></div>
+
+  <div id="hud">
+    <div class="hud-box">スコア：<span id="score">0</span></div>
+    <div class="hud-box">残り：<span id="time">30</span>秒</div>
+  </div>
+
+  <div id="player"></div>
+
+  <section id="startScreen" class="screen active">
+    <div class="panel">
+      <h1>ふわふわ<br>音符あつめ</h1>
+      <div class="rainbow-line"></div>
+      <p class="description">
+        左右キー、またはタップ／ドラッグで移動。<br>
+        音符を集めて、黒いトゲトゲをよけよう。
+      </p>
+      <button id="startButton">スタート</button>
+    </div>
+  </section>
+
+  <section id="endScreen" class="screen">
+    <div class="panel">
+      <h2>ゲーム終了</h2>
+      <div id="finalScore">スコア：0</div>
+      <button id="retryButton">リトライ</button>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const game = document.getElementById("game");
+  const playArea = document.getElementById("playArea");
+  const player = document.getElementById("player");
+  const hud = document.getElementById("hud");
+  const scoreEl = document.getElementById("score");
+  const timeEl = document.getElementById("time");
+  const finalScoreEl = document.getElementById("finalScore");
+  const startScreen = document.getElementById("startScreen");
+  const endScreen = document.getElementById("endScreen");
+  const startButton = document.getElementById("startButton");
+  const retryButton = document.getElementById("retryButton");
+
+  let score = 0;
+  let timeLeft = 30;
+  let elapsedTime = 0;
+  let gameRunning = false;
+  let playerX = 0;
+  let keys = {};
+  let items = [];
+  let lastTime = 0;
+  let spawnTimer = 0;
+  let timerInterval = null;
+  let animationId = null;
+
+  const notes = ["♪", "♫", "♩", "♬", "♭", "♯"];
+
+  function createBackground() {
+    for (let i = 0; i < 22; i++) {
+      const el = document.createElement("div");
+      const isStar = Math.random() > 0.55;
+
+      if (isStar) {
+        el.className = "bg-star";
+        el.textContent = "★";
+        el.style.left = Math.random() * 100 + "vw";
+        el.style.fontSize = 18 + Math.random() * 24 + "px";
+        el.style.animationDuration = 18 + Math.random() * 22 + "s";
+        el.style.animationDelay = -Math.random() * 30 + "s";
+      } else {
+        el.className = "bg-circle";
+        const size = 28 + Math.random() * 90;
+        el.style.width = size + "px";
+        el.style.height = size + "px";
+        el.style.left = Math.random() * 100 + "vw";
+        el.style.animationDuration = 20 + Math.random() * 26 + "s";
+        el.style.animationDelay = -Math.random() * 35 + "s";
+      }
+
+      game.appendChild(el);
+    }
+  }
+
+  function resetGame() {
+    score = 0;
+    timeLeft = 30;
+    elapsedTime = 0;
+    keys = {};
+    items.forEach(item => item.el.remove());
+    items = [];
+    spawnTimer = 0;
+    lastTime = 0;
+
+    scoreEl.textContent = score;
+    timeEl.textContent = timeLeft;
+
+    playerX = window.innerWidth / 2;
+    updatePlayerPosition();
+  }
+
+  function startGame() {
+    resetGame();
+    gameRunning = true;
+
+    startScreen.classList.remove("active");
+    endScreen.classList.remove("active");
+    hud.classList.add("active");
+
+    for (let i = 0; i < 12; i++) {
+      spawnItem(-80 - i * 70);
+    }
+
+    clearInterval(timerInterval);
+    timerInterval = setInterval(() => {
+      if (!gameRunning) return;
+
+      timeLeft--;
+      timeEl.textContent = timeLeft;
+
+      if (timeLeft <= 0) {
+        endGame();
+      }
+    }, 1000);
+
+    cancelAnimationFrame(animationId);
+    animationId = requestAnimationFrame(loop);
+  }
+
+  function endGame() {
+    gameRunning = false;
+    clearInterval(timerInterval);
+    cancelAnimationFrame(animationId);
+
+    hud.classList.remove("active");
+    finalScoreEl.textContent = "スコア：" + score;
+    endScreen.classList.add("active");
+  }
+
+  function updatePlayerPosition() {
+    const width = player.offsetWidth;
+    const min = width / 2 + 8;
+    const max = window.innerWidth - width / 2 - 8;
+
+    playerX = Math.max(min, Math.min(max, playerX));
+    player.style.left = playerX + "px";
+  }
+
+  function getDifficulty() {
+    return Math.min(elapsedTime / 30, 1);
+  }
+
+  function getSpawnInterval() {
+    const difficulty = getDifficulty();
+    return 0.32 - difficulty * 0.20;
+  }
+
+  function getSpawnCount() {
+    const difficulty = getDifficulty();
+
+    if (difficulty < 0.25) return 2;
+    if (difficulty < 0.5) return 3;
+    if (difficulty < 0.75) return 4;
+    return 6;
+  }
+
+  function getSpikeRate() {
+    const difficulty = getDifficulty();
+    return 0.32 + difficulty * 0.25;
+  }
+
+  function spawnItem(startY = -70) {
+    const difficulty = getDifficulty();
+    const type = Math.random() < getSpikeRate() ? "spike" : "note";
+
+    const el = document.createElement("div");
+    el.className = "item";
+
+    const visual = document.createElement("div");
+
+    if (type === "note") {
+      visual.className = "note-visual";
+      visual.textContent = notes[Math.floor(Math.random() * notes.length)];
+    } else {
+      visual.className = "spike-visual";
+    }
+
+    el.appendChild(visual);
+
+    const size = window.innerWidth < 600 ? 46 : 52;
+    const x = Math.random() * (window.innerWidth - size);
+
+    const baseSpeed = type === "note" ? 150 : 180;
+    const speed = baseSpeed + Math.random() * 120 + difficulty * 130;
+
+    el.style.left = x + "px";
+    el.style.top = startY + "px";
+
+    playArea.appendChild(el);
+
+    items.push({
+      el,
+      type,
+      x,
+      y: startY,
+      size,
+      speed,
+      drift: Math.random() * Math.PI * 2,
+      driftSpeed: 1.8 + Math.random() * 2.4 + difficulty * 1.2
+    });
+  }
+
+  function spawnManyItems() {
+    const count = getSpawnCount();
+
+    for (let i = 0; i < count; i++) {
+      spawnItem(-70 - Math.random() * 220);
+    }
+  }
+
+  function rectsHit(a, b) {
+    return (
+      a.left < b.right &&
+      a.right > b.left &&
+      a.top < b.bottom &&
+      a.bottom > b.top
+    );
+  }
+
+  function showPop(text, x, y, type) {
+    const pop = document.createElement("div");
+    pop.className = "pop " + type;
+    pop.textContent = text;
+    pop.style.left = x + "px";
+    pop.style.top = y + "px";
+
+    playArea.appendChild(pop);
+
+    setTimeout(() => {
+      pop.remove();
+    }, 700);
+  }
+
+  function loop(timestamp) {
+    if (!gameRunning) return;
+
+    if (!lastTime) lastTime = timestamp;
+
+    const delta = Math.min((timestamp - lastTime) / 1000, 0.035);
+    lastTime = timestamp;
+    elapsedTime += delta;
+
+    if (keys.ArrowLeft) playerX -= 420 * delta;
+    if (keys.ArrowRight) playerX += 420 * delta;
+
+    updatePlayerPosition();
+
+    spawnTimer += delta;
+
+    if (spawnTimer > getSpawnInterval()) {
+      spawnManyItems();
+      spawnTimer = 0;
+    }
+
+    const playerRect = player.getBoundingClientRect();
+
+    for (let i = items.length - 1; i >= 0; i--) {
+      const item = items[i];
+
+      item.y += item.speed * delta;
+      item.drift += item.driftSpeed * delta;
+
+      const driftX = Math.sin(item.drift) * 26;
+      item.el.style.left = item.x + driftX + "px";
+      item.el.style.top = item.y + "px";
+
+      const itemRect = item.el.getBoundingClientRect();
+
+      if (rectsHit(playerRect, itemRect)) {
+        if (item.type === "note") {
+          score += 10;
+          showPop("+10 ♪", itemRect.left, itemRect.top, "plus");
+        } else {
+          score = Math.max(0, score - 20);
+          showPop("-20", itemRect.left, itemRect.top, "minus");
+        }
+
+        scoreEl.textContent = score;
+        item.el.remove();
+        items.splice(i, 1);
+        continue;
+      }
+
+      if (item.y > window.innerHeight + 100) {
+        item.el.remove();
+        items.splice(i, 1);
+      }
+    }
+
+    animationId = requestAnimationFrame(loop);
+  }
+
+  window.addEventListener("keydown", e => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      keys[e.key] = true;
+      e.preventDefault();
+    }
+  });
+
+  window.addEventListener("keyup", e => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      keys[e.key] = false;
+      e.preventDefault();
+    }
+  });
+
+  function moveByPointer(clientX) {
+    if (!gameRunning) return;
+
+    playerX = clientX;
+    updatePlayerPosition();
+  }
+
+  window.addEventListener("pointerdown", e => {
+    moveByPointer(e.clientX);
+  });
+
+  window.addEventListener("pointermove", e => {
+    if (e.pointerType === "touch" || e.buttons > 0) {
+      moveByPointer(e.clientX);
+    }
+  });
+
+  window.addEventListener("resize", updatePlayerPosition);
+
+  startButton.addEventListener("click", startGame);
+  retryButton.addEventListener("click", startGame);
+
+  createBackground();
+  resetGame();
+})();
+</script>
+</body>
+</html>
